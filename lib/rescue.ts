@@ -20,6 +20,11 @@ import {
   trimParticipialOpeners,
   trimParticipialTails,
 } from './ai-patterns';
+import {
+  softenThemeMentions,
+  stripThemeMoralizing,
+  trimVagueAllusions,
+} from './story-scope';
 
 // ==================== FACT GUARD ====================
 
@@ -714,6 +719,11 @@ export function rescueText(
     out = applyStep(out, 'opener-participle', trimParticipialOpeners, report);
     out = applyStep(out, 'participial-tails', trimParticipialTails, report);
     out = applyStep(out, 'nominalizations', denominalize, report);
+    // Discourse habits measured by StoryScope (arXiv:2604.03136): AI narrators
+    // state the theme (77% vs 52%) and lean on vague attribution (72% vs 50%).
+    out = applyStep(out, 'theme-soften', softenThemeMentions, report);
+    out = applyStep(out, 'theme-moral', stripThemeMoralizing, report);
+    out = applyStep(out, 'vague-allusions', trimVagueAllusions, report);
     out = applyStep(out, 'artifacts', repairArtifacts, report);
     out = applyStep(out, 'aux-repair', repairAux, report);
     out = applyStep(out, 'intensifiers', trimFillers, report);

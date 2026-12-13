@@ -205,6 +205,8 @@ CRITICAL STEALTH RULES (these override everything else):
  * actually measured, not folklore. Each line carries its source in comments so a
  * later pass can check it. Injected into every language prompt.
  */
+import { STORY_DISCOURSE_RULES } from './story-scope';
+
 export const MEASURED_AI_PATTERNS = `
 MEASURED AI PATTERNS — remove every one of these:
 - FOCAL WORDS (21 words that rose 277%-6,697% in LLM-written abstracts, COLING 2025): delve, delved,
@@ -292,6 +294,8 @@ export function getSystemPrompt(
 ${ANTI_DETECTION_CORE}
 
 ${MEASURED_AI_PATTERNS}
+
+${STORY_DISCOURSE_RULES}
 
 ${STYLE_OVERLAYS[style]}
 ${style === 'academic' ? getQ1VocabularyInjection() : ''}
