@@ -7,6 +7,8 @@ import { detectAI, detectLanguage } from '@/lib/detector';
 import { postprocess, corpusAwarePostprocess, safeClean, intensityPostprocess, scrubAIText } from '@/lib/postprocess';
 import { localRehumanizeSentence, replaceSentencesInText } from '@/lib/rehumanize';
 import { rescueForBest } from '@/lib/rescue';
+import { maximize } from '@/lib/maximize';
+import { isFormalStyle } from '@/lib/humanize-transforms';
 import { loadStyleModelAsync, loadStyleModel, hasStyleModel } from '@/lib/style-model';
 import { calibrateWithCorpus } from '@/lib/detector';
 import { chainModels } from '@/lib/chain';
@@ -517,6 +519,16 @@ export async function POST(request: NextRequest) {
     // rewrites the text from here, so a weak model's leftovers ("furthermore",
     // "has help", a 30-word sentence) cannot reach the user unpatched.
     finalText = rescueForBest(finalText, { language: resolvedLanguage }).text;
+
+    // Final polish: climb toward the detector's own ceilings (see
+    // lib/maximize.ts). It only keeps an edit that raises a score and lowers
+    // neither, and it never drops a number, name, quote or link.
+    if (resolvedLanguage === 'en') {
+      const polished = maximize(finalText, { formal: isFormalStyle(style), rounds: 8 });
+      if (polished.score >= detectAI(finalText).score && polished.text.trim()) {
+        finalText = polished.text;
+      }
+    }
 
     const finalDetection = detectAI(finalText);
     const confidenceReport = buildConfidenceReport(finalDetection.score);
