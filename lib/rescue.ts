@@ -95,7 +95,8 @@ function tidy(text: string): string {
     .replace(/([,;:])(?=[A-Za-z])/g, '$1 ')
     .replace(/\.\s*\./g, '.')
     .replace(/,\s*,+/g, ',')
-    .replace(/(^|[.!?]\s+)([a-z])/g, (_m, p, c) => p + c.toUpperCase())
+    // [^\S\n] and not \s: a newline must not be eaten, or two paragraphs merge.
+    .replace(/(^|[.!?][^\S\n]+)([a-z])/g, (_m, p, c) => p + c.toUpperCase())
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -124,6 +125,20 @@ function applyStep(
 
 function swapTable(text: string, table: [RegExp, string][]): string {
   return table.reduce((s, [re, rep]) => s.replace(re, rep), text);
+}
+
+/**
+ * Run a sentence-level step inside each paragraph. A step that splits or joins
+ * sentences tends to re-join them with a space, which flattens the paragraph
+ * breaks; paragraph shape is a measured signal, so it must survive.
+ */
+function perParagraph(fn: (t: string) => string): (t: string) => string {
+  return (text: string) =>
+    text
+      .split(/\n\s*\n/)
+      .map(p => fn(p).trim())
+      .filter(Boolean)
+      .join('\n\n');
 }
 
 // ==================== THE RULES ====================
@@ -709,7 +724,7 @@ export function rescueText(
     // Punctuation is only re-cut on English: French needs the space before ; : ?
     // and the guillemets, and German has its own dash habit.
     out = applyStep(out, 'punctuation', capPunctuation, report);
-    out = applyStep(out, 'fillers', dropFillers, report);
+    out = applyStep(out, 'fillers', perParagraph(dropFillers), report);
     out = applyStep(out, 'phrases', swapPhrases, report);
     // Measured AI patterns (see lib/ai-patterns.ts for the sources): stock
     // phrases, focal words, participial tails, "the NOUN of" nominalizations.
@@ -726,10 +741,10 @@ export function rescueText(
     out = applyStep(out, 'vague-allusions', trimVagueAllusions, report);
     out = applyStep(out, 'artifacts', repairArtifacts, report);
     out = applyStep(out, 'aux-repair', repairAux, report);
-    out = applyStep(out, 'intensifiers', trimFillers, report);
-    out = applyStep(out, 'participles', splitParticiples, report);
-    out = applyStep(out, 'long-sentences', (t) => splitLongSentences(t, 22), report);
-    out = applyStep(out, 'this-openers', fixBareThisOpeners, report);
+    out = applyStep(out, 'intensifiers', perParagraph(trimFillers), report);
+    out = applyStep(out, 'participles', perParagraph(splitParticiples), report);
+    out = applyStep(out, 'long-sentences', perParagraph((t) => splitLongSentences(t, 22)), report);
+    out = applyStep(out, 'this-openers', perParagraph(fixBareThisOpeners), report);
 
     // Readability push. Flesch counts syllables per word against sentence
     // length, so a plain-looking paragraph can still score near zero on long
@@ -737,8 +752,8 @@ export function rescueText(
     // result only when reading ease really goes up.
     const before = detectAI(out).readability.fleschReadingEase;
     if (before < 75) {
-      let tight = splitLongSentences(out, 14);
-      tight = trimFillers(tight);
+      let tight = perParagraph((t) => splitLongSentences(t, 14))(out);
+      tight = perParagraph(trimFillers)(tight);
       const afterTight = detectAI(tight).readability.fleschReadingEase;
       if (afterTight > before && factsIntact(out, tight) && violations(tight) <= violations(out)) {
         out = tight;

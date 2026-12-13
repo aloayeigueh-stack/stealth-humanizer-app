@@ -1,7 +1,7 @@
 // Check the StoryScope discourse rules. Run with:
 //   "$FREEBUFF_BUN" tools/check-story.mjs
 import { rescueAiPatterns } from '../lib/ai-patterns.ts';
-import { measureStoryPatterns, stripThemeMoralizing, trimVagueAllusions } from '../lib/story-scope.ts';
+import { measureNarrativeDiversity, measureStoryPatterns, stripThemeMoralizing, trimVagueAllusions } from '../lib/story-scope.ts';
 import { rescueText } from '../lib/rescue.ts';
 
 const story = `Mara had carried her brother's notebook for eleven years. She found it in the attic the week the house was sold, and she did not open it until the train was already past Worcester.
@@ -29,3 +29,7 @@ console.log('\n--- full rescue ---\n' + r.text);
 // The plain word file must not crash on narrative text either.
 const ap = rescueAiPatterns(story);
 console.log('\nai-patterns changed:', ap.changed);
+
+// Rarity stand-in: opener variety, paragraph spread, repeated trigrams.
+console.log('\ndiversity (source):', measureNarrativeDiversity(story));
+console.log('diversity (repaired):', measureNarrativeDiversity(r.text));
