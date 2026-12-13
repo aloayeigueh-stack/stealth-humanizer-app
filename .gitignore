@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.bun-cache/
+.tmp/
+.env
+.env.local
+.env.*.local
+*.log
+tsconfig.tsbuildinfo
+next-env.d.ts
+.vercel/
+coverage/
