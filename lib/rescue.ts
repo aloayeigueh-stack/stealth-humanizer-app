@@ -25,6 +25,8 @@ import {
   stripThemeMoralizing,
   trimVagueAllusions,
 } from './story-scope';
+import { cleanInvisible, dropRedundantSentences } from './humanizer-methods';
+import { varyRhythm } from './maximize';
 
 // ==================== FACT GUARD ====================
 
@@ -720,7 +722,11 @@ export function rescueText(
   let out = text;
 
   if (english) {
+    // Invisible characters and paste damage first: they change how every later
+    // check reads the text (see lib/humanizer-methods.ts for the sources).
+    out = applyStep(out, 'hygiene', cleanInvisible, report);
     out = applyStep(out, 'dedupe', dedupe, report);
+    out = applyStep(out, 'redundancy', dropRedundantSentences, report);
     // Punctuation is only re-cut on English: French needs the space before ; : ?
     // and the guillemets, and German has its own dash habit.
     out = applyStep(out, 'punctuation', capPunctuation, report);
@@ -745,6 +751,9 @@ export function rescueText(
     out = applyStep(out, 'participles', perParagraph(splitParticiples), report);
     out = applyStep(out, 'long-sentences', perParagraph((t) => splitLongSentences(t, 22)), report);
     out = applyStep(out, 'this-openers', perParagraph(fixBareThisOpeners), report);
+    // Uneven rhythm: a run of 11-17 word sentences reads as machine text even
+    // when every word is right.
+    out = applyStep(out, 'rhythm', varyRhythm, report);
 
     // Readability push. Flesch counts syllables per word against sentence
     // length, so a plain-looking paragraph can still score near zero on long

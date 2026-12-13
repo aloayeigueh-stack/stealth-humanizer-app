@@ -125,6 +125,68 @@ export function addHedge(text: string): string {
   return text;
 }
 
+// ==================== RHYTHM ====================
+
+function words(s: string): number {
+  return s.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function variation(sentences: string[]): number {
+  if (sentences.length < 3) return 0;
+  const lens = sentences.map(words);
+  const mean = lens.reduce((a, b) => a + b, 0) / lens.length;
+  if (!mean) return 0;
+  const sd = Math.sqrt(lens.reduce((a, b) => a + (b - mean) ** 2, 0) / lens.length);
+  return sd / mean;
+}
+
+/**
+ * Real prose is uneven. A run of sentences all 11-17 words long reads as
+ * machine-written even when every word is right, and that is exactly what the
+ * sentence splitter was producing. This pass joins two short neighbours with a
+ * comma and a conjunction, which makes one long sentence out of two, and keeps
+ * the very short ones it finds. Nothing is added or dropped.
+ *
+ * Only a merge that RAISES the coefficient of variation is kept, so the text can
+ * never be flattened further.
+ */
+export function varyRhythm(text: string): string {
+  return text
+    .split(/\n\s*\n/)
+    .map(paragraph => {
+      let sentences = paragraph.split(/(?<=[.!?])\s+/).filter(Boolean);
+      if (sentences.length < 4) return paragraph;
+      if (variation(sentences) >= 0.42) return paragraph;
+      for (let guard = 0; guard < 6; guard++) {
+        const before = variation(sentences);
+        let bestAt = -1;
+        let bestGain = 0;
+        for (let i = 0; i + 1 < sentences.length; i++) {
+          const a = sentences[i];
+          const b = sentences[i + 1];
+          if (/[?!]$/.test(a)) continue;
+          // No per-sentence cap: two medium sentences make the long one that a
+          // flat rhythm is missing. Only the joined length is capped.
+          if (words(a) + words(b) > 26) continue;
+          const joined = `${a.replace(/\.$/, '')}, and ${b.charAt(0).toLowerCase()}${b.slice(1)}`;
+          const candidate = [...sentences.slice(0, i), joined, ...sentences.slice(i + 2)];
+          const gain = variation(candidate) - before;
+          if (gain > bestGain) {
+            bestGain = gain;
+            bestAt = i;
+          }
+        }
+        if (bestAt < 0) break;
+        const a = sentences[bestAt];
+        const b = sentences[bestAt + 1];
+        const joined = `${a.replace(/\.$/, '')}, and ${b.charAt(0).toLowerCase()}${b.slice(1)}`;
+        sentences = [...sentences.slice(0, bestAt), joined, ...sentences.slice(bestAt + 2)];
+      }
+      return sentences.join(' ');
+    })
+    .join('\n\n');
+}
+
 // ==================== THE CLIMB ====================
 
 export interface MaximizeResult {
@@ -254,6 +316,7 @@ const MOVES: Move[] = [
   { name: 'cut-fillers', fn: t => cutFillers(t) },
   { name: 'cut-nominalizations', fn: t => cutNominalizations(t) },
   { name: 'short-words', fn: t => shortWords(t) },
+  { name: 'vary-rhythm', fn: t => varyRhythm(t) },
   { name: 'contractions', fn: (t, formal) => (formal ? t : contract(t)) },
 ];
 
