@@ -1030,10 +1030,25 @@ export function getRandomSynonym(word: string): string | null {
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-// Safe synonym lookup — only from the curated safe list
+// Short, high-frequency verbs carry idioms. "Keep it fair" became "retain it
+// fair" and then "hold on to it fair" in live runs: the word is right in the
+// dictionary and wrong in the sentence, and no word-level table can see that.
+// The same goes for the two-word candidates ("kick off", "hold on to"), which
+// break the grammar wherever they land. So this lookup refuses both.
+const IDIOM_PRONE = new Set([
+  'keep', 'hold', 'get', 'make', 'take', 'go', 'come', 'put', 'set', 'let', 'run', 'turn',
+  'look', 'give', 'do', 'have', 'be', 'seem', 'become', 'stand', 'stay', 'remain', 'call',
+  'turn', 'work', 'play', 'move', 'pass', 'pull', 'push', 'break', 'cut', 'fall', 'rise',
+]);
+
+// A swap may only touch a word long enough to be a deliberate choice, and the
+// replacement must be a single word of the same rough shape.
 export function getRandomSafeSynonym(word: string): string | null {
   const lower = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (lower.length < 6 || IDIOM_PRONE.has(lower)) return null;
   const candidates = SAFE_SYNONYMS[lower];
   if (!candidates || candidates.length === 0) return null;
-  return candidates[Math.floor(Math.random() * candidates.length)];
+  const single = candidates.filter(c => /^[a-z]+$/.test(c));
+  if (single.length === 0) return null;
+  return single[Math.floor(Math.random() * single.length)];
 }
