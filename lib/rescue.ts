@@ -12,6 +12,14 @@
 
 import { detectAI } from './detector';
 import type { DetectionResult } from './types';
+import {
+  PLAIN_WORDS,
+  STOCK_PHRASES,
+  denominalize,
+  repairHelpObject,
+  trimParticipialOpeners,
+  trimParticipialTails,
+} from './ai-patterns';
 
 // ==================== FACT GUARD ====================
 
@@ -27,6 +35,11 @@ function factTokens(text: string): string[] {
       const w = words[i].replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '');
       if (/^[A-Z][A-Za-z'-]{1,}$/.test(w)) out.push(w);
     }
+    // An acronym can start a sentence ("AI has changed ..."). If a step moves it
+    // there it is still a fact, so count an all-capitals opener too: otherwise
+    // dropping an opening phrase looks like it deleted the acronym.
+    const first = words[0]?.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, '') ?? '';
+    if (/^[A-Z][A-Z0-9]{1,}$/.test(first)) out.push(first);
   }
   // Quoted spans and links.
   for (const m of text.matchAll(/["“”«»]([^"“”«»]{2,120})["“”«»]/g)) out.push(m[1].trim());
@@ -102,6 +115,10 @@ function applyStep(
   }
   report.applied.push(name);
   return next;
+}
+
+function swapTable(text: string, table: [RegExp, string][]): string {
+  return table.reduce((s, [re, rep]) => s.replace(re, rep), text);
 }
 
 // ==================== THE RULES ====================
@@ -689,6 +706,14 @@ export function rescueText(
     out = applyStep(out, 'punctuation', capPunctuation, report);
     out = applyStep(out, 'fillers', dropFillers, report);
     out = applyStep(out, 'phrases', swapPhrases, report);
+    // Measured AI patterns (see lib/ai-patterns.ts for the sources): stock
+    // phrases, focal words, participial tails, "the NOUN of" nominalizations.
+    out = applyStep(out, 'stock-phrases', (t) => swapTable(t, STOCK_PHRASES), report);
+    out = applyStep(out, 'plain-words', (t) => swapTable(t, PLAIN_WORDS), report);
+    out = applyStep(out, 'help-object', repairHelpObject, report);
+    out = applyStep(out, 'opener-participle', trimParticipialOpeners, report);
+    out = applyStep(out, 'participial-tails', trimParticipialTails, report);
+    out = applyStep(out, 'nominalizations', denominalize, report);
     out = applyStep(out, 'artifacts', repairArtifacts, report);
     out = applyStep(out, 'aux-repair', repairAux, report);
     out = applyStep(out, 'intensifiers', trimFillers, report);
