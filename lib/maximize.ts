@@ -106,16 +106,23 @@ export function contract(text: string): string {
 }
 
 /**
- * Add a hedge where it is true of the sentence. Only the neutral ones are used,
- * and only one per sentence, and never in front of a number (that would change
- * how exact the number is).
+ * Add at most ONE hedge to the whole text. An earlier version added one to every
+ * sentence and a live run came back with "in most cases" nine times, which is
+ * far worse than the missing hedge it was trying to fix. The hedge goes on a
+ * plain declarative sentence, never on the first one, and never on a sentence
+ * with a number or an existing hedge.
  */
 export function addHedge(text: string): string {
-  return text.replace(/(^|[.!?]\s+)([A-Z][^.!?]{15,120}\.)/g, (m, prefix: string, sentence: string) => {
-    if (/\b(?:about|around|roughly|nearly|almost|mostly|often|usually|probably|perhaps|maybe|seems?|appears?)\b/i.test(sentence)) return m;
-    if (/\d/.test(sentence)) return m;
-    return `${prefix}${sentence.replace(/\.$/, ' in most cases.')}`;
-  });
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  if (sentences.length < 3) return text;
+  const already = /\b(?:about|around|roughly|nearly|almost|mostly|often|usually|probably|perhaps|maybe|seems?|appears?|in most cases)\b/i;
+  for (let i = 1; i < sentences.length; i++) {
+    const s = sentences[i];
+    if (s.length < 15 || /\d/.test(s) || already.test(s) || !/\.$/.test(s)) continue;
+    sentences[i] = s.replace(/\.$/, ' in most cases.');
+    return sentences.join(' ');
+  }
+  return text;
 }
 
 // ==================== THE CLIMB ====================
@@ -142,12 +149,7 @@ const NOMINAL_SWAPS: [RegExp, string][] = [
   [/\bintegration\b/gi, 'merging'],
   [/\bconsideration\b/gi, 'thought'],
   [/\bconversations?\b/gi, 'talks'],
-  [/\bdecisions?\b/gi, 'call'],
   [/\bsolutions?\b/gi, 'fix'],
-  [/\battention\b/gi, 'care'],
-  [/\bdirections?\b/gi, 'way'],
-  [/\bsituations?\b/gi, 'setup'],
-  [/\bpositions?\b/gi, 'place'],
   [/\bdevelopment\b/gi, 'growth'],
   [/\bmanagement\b/gi, 'running'],
   [/\binformation\b/gi, 'facts'],
@@ -156,7 +158,6 @@ const NOMINAL_SWAPS: [RegExp, string][] = [
   [/\bpossibilit(?:y|ies)\b/gi, 'chance'],
   [/\bimportance\b/gi, 'weight'],
   [/\bdifferences?\b/gi, 'gap'],
-  [/\bexperiences?\b/gi, 'time'],
   [/\bknowledge\b/gi, 'know-how'],
 ];
 
@@ -299,19 +300,10 @@ export function maximize(
     if (!improved) break;
   }
 
-  // Hedges are only added at the end: adding words can lower reading ease, so it
-  // must be judged against the finished text, not inside the climb.
-  const hedged = addHedge(best).trim();
-  if (hedged !== best && factsKept(best, hedged)) {
-    const d = detectAI(hedged);
-    // Hedges are worth 2.5 weighted points when absent, so allow the reading
-    // ease to dip a little for them; the caller reports both numbers either way.
-    if (d.score > scoreOf(base) && readingOf(d) >= readingOf(base) - 3) {
-      best = hedged;
-      base = d;
-      steps.push('hedge');
-    }
-  }
+  // A hedge is NOT added automatically. A live run inserted "in most cases"
+  // nine times and turned "my experience" into "my time in most cases": the
+  // 2.5 points a hedge is worth never pay for a claim the writer did not make.
+  // addHedge() stays for callers that pass their own sentences.
 
   return {
     text: best,
