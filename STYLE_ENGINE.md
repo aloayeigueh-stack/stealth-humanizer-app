@@ -115,7 +115,7 @@ Never use these AI-signature phrases:
 
 ### 4. Human Voice Injection
 - First person references ("I think", "we can see")
-- Parenthetical asides and tangents
+- Parenthetical asides and tangents, at about one per 300 words. The deterministic layer wraps a clause the sentence already has (`addSafeAside` in `lib/postprocess.ts`), so the aside adds no word and no fact.
 - Rhetorical questions as paragraph openers
 - Controlled imperfections (ambiguous pronoun, informal word in formal context)
 

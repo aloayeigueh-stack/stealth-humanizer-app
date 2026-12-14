@@ -575,6 +575,55 @@ function injectHumanVoice(text: string, model: CorpusStyleModel): string {
   return result;
 }
 
+// ==================== 2h. SAFE PARENTHETICAL ASIDE ====================
+
+/**
+ * Wrap one existing subordinate clause in parentheses.
+ *
+ * A bracket aside is a human signal: it breaks the parse tree, varies the
+ * rhythm and lowers word predictability. A stock aside ("(if you think about
+ * it)") invents words and opinion, which is why the old stock-aside step was
+ * removed. This transform adds nothing. It only moves a clause that is already
+ * in the sentence inside ( ), so the meaning cannot change.
+ *
+ * Rate follows the prompt rule: about one aside per 300 words, two at most, and
+ * none when the text already has a parenthesis. Academic and technical
+ * registers are skipped.
+ */
+export function addSafeAside(text: string, style?: StylePreset): string {
+  if (!text.trim()) return text;
+  if (style === 'academic' || style === 'technical') return text;
+  if (/\(|\)/.test(text)) return text;
+
+  const totalWords = text.split(/\s+/).filter(Boolean).length;
+  if (totalWords < 60) return text;
+  const limit = Math.min(2, Math.max(1, Math.floor(totalWords / 300)));
+
+  // A subordinate clause that already sits after a comma at the end of a
+  // sentence. "(that ...)" is left alone: a comma plus "that" is rare and
+  // wrapping it reads as a mistake.
+  const clausePattern = /,\s+((?:which|who|when|if|because|since|though|although|while|where|after|before)\b[^,.;:!?()]{10,90})(?=[.!?]|$)/gi;
+
+  const matches = [...text.matchAll(clausePattern)];
+  if (matches.length === 0) return text;
+
+  // Longest clause first: the aside then carries real content, not a stub.
+  const chosen = matches
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, limit)
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+
+  let result = '';
+  let cursor = 0;
+  for (const m of chosen) {
+    const start = m.index ?? 0;
+    result += text.slice(cursor, start) + ' (' + m[1] + ')';
+    cursor = start + m[0].length;
+  }
+  result += text.slice(cursor);
+  return result;
+}
+
 // ==================== 2g. AGGRESSIVE AI VOCABULARY REMOVAL ====================
 
 function aggressiveSynonymSwap(text: string, style?: StylePreset): string {
@@ -978,6 +1027,7 @@ export function stealthPostprocess(text: string, options?: { style?: StylePreset
   r = injectPerplexity(r);
   r = manipulateSentenceLengths(r);
   r = ensureBurstiness(r);
+  r = addSafeAside(r, options?.style);
   r = applyRandomCollocation(r);
   r = r
     .replace(/,\s*,/g, ',')
@@ -1173,6 +1223,7 @@ export function postprocess(text: string, options?: PostProcessOptions): string 
   result = addPunctuationNoise(result);
   result = manipulateSentenceLengths(result);
   result = ensureBurstiness(result);
+  result = addSafeAside(result, style);
   result = disruptFlow(result, style);
 
   // NOTE: Sentence reordering and paragraph randomization have been removed.

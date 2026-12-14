@@ -7,6 +7,19 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — safe bracket aside in the deterministic layer
+
+`addSafeAside()` in `lib/postprocess.ts` wraps one subordinate clause that is
+already in the sentence in parentheses, so the text carries the bracket-aside
+signal without adding a word. Meaning cannot change: no word is inserted, and
+"words before / words after" is equal. Rate follows the prompt rule — one aside
+per 300 words, two at most — and the step is skipped when the text already has a
+parenthesis, when the text is under 60 words, and in the academic and technical
+registers. It runs from `postprocess()` and `stealthPostprocess()`, so the
+`aggressive` and `ninja` intensities apply it; `light` and `medium` do not.
+The old stock aside ("(if you think about it)") stays removed: it invented words
+and opinion, which this transform does not.
+
 ### Fixed — security hardening sweep (training scripts + server runtime)
 
 Static security review flagged defense gaps in the training utilities and
