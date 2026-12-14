@@ -25,6 +25,7 @@ import { checkRateLimit } from '@/lib/rate-limit';
 import { countWords, chunkText } from '@/lib/storage';
 import { buildSentenceResults } from '@/lib/text-utils';
 import { assessSemanticFidelity } from '@/lib/semantic-fidelity';
+import { removeAIPatterns } from '@/lib/human-pattern-engine';
 import { estimateRunCost } from '@/lib/observability';
 import {
   createRequestId,
@@ -561,6 +562,16 @@ export async function POST(request: NextRequest) {
     // "has help", a 30-word sentence) cannot reach the user unpatched.
     if (!isFinishedEngine) {
       finalText = rescueForBest(finalText, { language: resolvedLanguage }).text;
+    }
+
+    // ==================== CORE PATTERN ENGINE ====================
+    // A measured search against the published human-writing rates, not a rule
+    // list: measure the text, build a candidate per edit, score every
+    // candidate, keep the best one only when the combined score rises. The
+    // engine's own step keeps the gain, so a no-op run leaves the text alone.
+    {
+      const engineered = removeAIPatterns(finalText, { style: resolvedStyle as any });
+      if (engineered.steps.length > 0) finalText = engineered.text;
     }
 
     const finalDetection = detectAI(finalText);

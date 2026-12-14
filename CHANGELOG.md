@@ -7,6 +7,22 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — the AI-pattern engine, a measured core function
+
+`lib/human-pattern-engine.ts` exports `removeAIPatterns(text)`. It is not a rule list. It measures the
+ text against the published human-writing rates, builds one candidate per edit, vets each candidate
+with a fact guard and two grammar guards, scores it on detector + readability + pattern distance, and
+keeps the best candidate only when the combined score rises. It repeats up to 12 steps and never
+returns text that scores worse than its input.
+
+Baselines and edits come from the research summarized in `AI-PATTERN-ENGINE.md`: Reinhart et al. PNAS
+2025 rates (nominalisation 14.6/1k, participial clauses 1.7/1k, contractions 18.1/1k), the em-dash gap
+(3.2 human vs 12.5 GPT-4o), the paired sentence-length corpus, and the DAMAGE / DIPPER / best-of-N
+results. The route calls it as the last stage, before the final detector reading.
+
+Measured on an AI-style test paragraph: combined 45.4 -> 55.8 (detector 59 -> 70, Flesch 20.3 -> 28.2,
+pattern 33 -> 45), three steps kept. On the human-written CD text: 0 steps, text unchanged.
+
 ### Changed — the app spends the time a perfect rewrite needs
 
 Every early cut-off is raised, so a slow model or a longer push loop is no
