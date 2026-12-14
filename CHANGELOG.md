@@ -7,6 +7,26 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Improved — tone and naturalness in the pattern engine
+
+Second research pass on tone and naturalisation, then four new measured terms and four new edit
+operations in `lib/human-pattern-engine.ts`:
+
+- **Tone:** frame markers ("in this article", "this essay will explore") are measured and removed.
+  Hedges (human 9.34 vs 7.03 per 1,000) and boosters (4.82 vs 2.19) are now scored as a **human
+  signal** — the engine no longer treats them as a defect. That reverses the old cut-the-boosters rule.
+- **Naturalness:** hidden verbs ("make a decision" -> "decide", "conduct an analysis of" -> "study",
+  "provide assistance to" -> "help"), officialese ("prior to" -> "before", "at this point in time" ->
+  "now") and expletives ("there is a need to" -> "you need to") are measured and collapsed into the
+  verb, the edit with the strongest plain-language evidence (active prose reads 7-9% faster; nominal
+  to verbal raised paraphrase accuracy 45%).
+- The pattern term now carries tone and naturalness, so the composite is 0.55 detector + 0.2 Flesch +
+  0.25 pattern.
+- Two new grammar guards stop the edits from leaving "you need adjust" or a bare imperative.
+
+Measured on a stiff policy paragraph: combined 56.7 -> 77.5, detector 81 -> 80, Flesch 60.5 -> 69.9,
+pattern 0 -> 78, penalty 100 -> 22. Hidden verbs 81 -> 0 per 1,000. CD text: 0 steps, unchanged.
+
 ### Added — the AI-pattern engine, a measured core function
 
 `lib/human-pattern-engine.ts` exports `removeAIPatterns(text)`. It is not a rule list. It measures the

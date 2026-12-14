@@ -61,6 +61,84 @@ const AI_PHRASES = [
 
 const BOOSTERS = ['very', 'really', 'quite', 'extremely', 'absolutely', 'definitely', 'clearly', 'undoubtedly', 'truly', 'highly'];
 
+// ==================== TONE AND NATURALNESS ====================
+// Hyland stance markers, measured per 1,000 words in an academic corpus
+// (ScienceDirect S147515852500030X): humans hedge 9.34 vs 7.03 and boost with
+// 4.82 vs 2.19. So a hedge or a booster is a human signal here, not a defect,
+// and the engine rewards them instead of stripping them.
+const HEDGES = ['maybe', 'perhaps', 'probably', 'likely', 'seems', 'seem', 'appears', 'apparently', 'roughly', 'about', 'almost', 'fairly', 'somewhat', 'mainly', 'usually', 'often'];
+const STANCE_BOOSTERS = ['clearly', 'indeed', 'in fact', 'actually', 'really', 'of course', 'certainly'];
+
+// Frame markers: "this essay will explore", "in this section". Measured at
+// 14.55 vs 1.19 per 10,000 words (Tandfonline 2026). Almost pure machine habit.
+const FRAME_MARKERS: RegExp[] = [
+  /\bin this (?:article|essay|section|paper|guide|post),?\s*/gi,
+  /\bthis (?:article|essay|section|paper|guide|post) will\s+/gi,
+  /\bthe (?:following|next) (?:section|paragraph) (?:will|discusses|explains)\s+/gi,
+  /\bas (?:we|you) (?:will|can) see,?\s*/gi,
+  /\bit (?:is|'s) worth (?:a|) (?:look|mention)/gi,
+];
+
+// Hidden verbs (US Federal Plain Language Guidelines, "avoid hidden verbs"):
+// a light verb plus a noun hides the real verb. Each pair is a fixed phrase, so
+// the rewrite cannot drift: "make a decision" is always "decide".
+const HIDDEN_VERBS: [RegExp, string][] = [
+  [/\bmake an? (?:decision|choice)\b/gi, 'decide'],
+  [/\bmade an? (?:decision|choice)\b/gi, 'decided'],
+  [/\bmakes an? (?:decision|choice)\b/gi, 'decides'],
+  [/\bmaking an? (?:decision|choice)\b/gi, 'deciding'],
+  [/\bconduct an? (?:analysis|review|study|survey|examination) of\b/gi, 'study'],
+  [/\bconducted an? (?:analysis|review|study|survey|examination) of\b/gi, 'studied'],
+  [/\bcarry out an? (?:analysis|review|study|survey|examination) of\b/gi, 'study'],
+  [/\bcarried out an? (?:analysis|review|study|survey|examination) of\b/gi, 'studied'],
+  [/\bprovide assistance to\b/gi, 'help'],
+  [/\bprovided assistance to\b/gi, 'helped'],
+  [/\bprovide an? (?:explanation|answer) (?:of|for|to)\b/gi, 'explain'],
+  [/\bprovide (?:information|details) (?:about|on|regarding)\b/gi, 'explain'],
+  [/\bmake an adjustment to\b/gi, 'adjust'],
+  [/\bmade an adjustment to\b/gi, 'adjusted'],
+  [/\btake into consideration\b/gi, 'consider'],
+  [/\btook into consideration\b/gi, 'considered'],
+  [/\bgive consideration to\b/gi, 'consider'],
+  [/\bgave consideration to\b/gi, 'considered'],
+  [/\bgain an understanding of\b/gi, 'understand'],
+  [/\bgained an understanding of\b/gi, 'understood'],
+  [/\bhas the ability to\b/gi, 'can'],
+  [/\bhave the ability to\b/gi, 'can'],
+  [/\bis able to\b/gi, 'can'],
+  [/\bare able to\b/gi, 'can'],
+  [/\bperform an? (?:analysis|review|check) of\b/gi, 'check'],
+  [/\bperformed an? (?:analysis|review|check) of\b/gi, 'checked'],
+  [/\bundertake an? (?:assessment|review) of\b/gi, 'assess'],
+  [/\bundertook an? (?:assessment|review) of\b/gi, 'assessed'],
+  [/\bmake use of\b/gi, 'use'],
+  [/\bmade use of\b/gi, 'used'],
+];
+
+// Officialese that plain-language guides replace outright (GOV.UK A-Z, Federal).
+const OFFICIALESE: [RegExp, string][] = [
+  [/\bprior to\b/gi, 'before'],
+  [/\bsubsequent to\b/gi, 'after'],
+  [/\bin the event that\b/gi, 'if'],
+  [/\bat this point in time\b/gi, 'now'],
+  [/\bat the present time\b/gi, 'now'],
+  [/\bwith regard to\b/gi, 'about'],
+  [/\bwith respect to\b/gi, 'about'],
+  [/\bin relation to\b/gi, 'about'],
+  [/\bin the near future\b/gi, 'soon'],
+  [/\bfor the purpose of\b/gi, 'to'],
+  [/\bit is (?:necessary|required) (?:that|to)\b/gi, 'you need to'],
+];
+
+// Expletive openers that hide the real subject (Purdue OWL, National Archives).
+const EXPLETIVES: [RegExp, string][] = [
+  [/\bthere is a need to\b/gi, 'you need to'],
+  [/\bthere is a need for\b/gi, 'you need'],
+  [/\bthere are (?:many|several|a number of) reasons (?:that|why)\b/gi, 'several reasons'],
+  [/\bthere (?:is|are) (?:many|several|a number of)\b/gi, 'several'],
+  [/\bit is (?:important|essential) that\b/gi, 'you must'],
+];
+
 // ==================== MEASUREMENT ====================
 
 export interface PatternProfile {
@@ -77,6 +155,13 @@ export interface PatternProfile {
   sentenceMean: number;
   longSentences: number;    // 32+ words
   tinySentences: number;    // 1-3 words
+  // Tone and naturalness
+  frameMarkers: number;     // "in this article", "this essay will"
+  hiddenVerbs: number;      // "make a decision", "conduct an analysis of"
+  officialese: number;      // "prior to", "at this point in time"
+  expletives: number;       // "there is a need to"
+  hedges: number;           // a human signal
+  stanceBoosters: number;   // a human signal
   penalty: number;          // 0-100, how far the text sits from human rates
 }
 
@@ -102,6 +187,9 @@ export function measurePatterns(text: string): PatternProfile {
   const sd = Math.sqrt(variance);
 
   const count = (re: RegExp) => (lower.match(re) || []).length;
+  const countAll = (list: RegExp[]) => list.reduce((n, re) => n + count(re), 0);
+  const countPairs = (list: [RegExp, string][]) => list.reduce((n, [re]) => n + count(re), 0);
+  const countWords = (list: string[]) => list.reduce((n, w) => n + (lower.split(new RegExp(`\\b${w}\\b`, 'g')).length - 1), 0);
 
   const profile: Omit<PatternProfile, 'penalty'> = {
     words: w,
@@ -117,6 +205,12 @@ export function measurePatterns(text: string): PatternProfile {
     sentenceMean: mean,
     longSentences: sentences.filter((n) => n >= 32).length,
     tinySentences: sentences.filter((n) => n <= 3).length,
+    frameMarkers: per1000(countAll(FRAME_MARKERS), w),
+    hiddenVerbs: per1000(countPairs(HIDDEN_VERBS), w),
+    officialese: per1000(countPairs(OFFICIALESE), w),
+    expletives: per1000(countPairs(EXPLETIVES), w),
+    hedges: per1000(countWords(HEDGES), w),
+    stanceBoosters: per1000(countWords(STANCE_BOOSTERS), w),
   };
 
   // Excess over the human rate is a badness point; so is a shortfall that the
@@ -132,6 +226,14 @@ export function measurePatterns(text: string): PatternProfile {
   penalty += profile.sentenceCv < 0.35 ? Math.min(12, (0.35 - profile.sentenceCv) * 60) : 0;
   penalty += profile.longSentences * 2;
   penalty += profile.tinySentences > 3 ? (profile.tinySentences - 3) * 2 : 0;
+  // Tone: a frame marker or a hidden verb is a strong machine habit; an empty
+  // stance is a weak one, so a missing hedge costs less than a stock phrase.
+  penalty += Math.min(15, profile.frameMarkers * 8);
+  penalty += Math.min(14, profile.hiddenVerbs * 4);
+  penalty += Math.min(10, profile.officialese * 5);
+  penalty += Math.min(8, profile.expletives * 6);
+  penalty += profile.hedges < 4 ? Math.min(6, (4 - profile.hedges) * 1.5) : 0;
+  penalty += profile.stanceBoosters === 0 ? 2 : 0;
 
   return { ...profile, penalty: Math.min(100, Math.round(penalty)) };
 }
@@ -170,6 +272,7 @@ const STOCK_SWAPS: [RegExp, string][] = [
   [/\bunderscore[sd]?\b/gi, 'show'],
   [/\bshowcase[sd]?\b/gi, 'show'],
   [/\bcomprehensive\b/gi, 'complete'],
+  [/\bthe purpose of this (?:article|essay|section|paper|guide|post) is to\s+/gi, 'Here we '],
   [/\bmore seamless\b/gi, 'smoother'],
   [/\ba seamless\b/gi, 'a smooth'],
   [/\bseamless(?:ly)?\b/gi, 'smooth'],
@@ -251,6 +354,38 @@ const OPS: Op[] = [
       out = out.replace(/\b(Also, ){2,}/g, 'Also, ');
       // Removing a phrase can leave a lowercase sentence start or a double space.
       return capStarts(tidySpaces(out));
+    },
+  },
+  {
+    id: 'hidden-verbs',
+    apply: (text) => {
+      let out = text;
+      for (const [re, to] of HIDDEN_VERBS) out = out.replace(re, to);
+      return capStarts(tidySpaces(out));
+    },
+  },
+  {
+    id: 'officialese',
+    apply: (text) => {
+      let out = text;
+      for (const [re, to] of OFFICIALESE) out = out.replace(re, to);
+      return capStarts(tidySpaces(out));
+    },
+  },
+  {
+    id: 'frame-markers',
+    apply: (text) => {
+      let out = text;
+      for (const re of FRAME_MARKERS) out = out.replace(re, '');
+      return out === text ? text : capStarts(tidySpaces(out));
+    },
+  },
+  {
+    id: 'de-expletive',
+    apply: (text) => {
+      let out = text;
+      for (const [re, to] of EXPLETIVES) out = out.replace(re, to);
+      return out === text ? text : capStarts(tidySpaces(out));
     },
   },
   {
@@ -340,6 +475,8 @@ const GRAMMAR_BREAKS = [
   /\b(?:an\s+(?![aeiouAEIOU8])[A-Za-z]|a\s+(?=[aeiouAEIOU])[A-Za-z])\b/gi,
   /\b(?:the|a|an)\s+(?:the|a|an)\b/gi,
   /\b(\w+)\s+\1\b/gi,
+  // "you need adjust" / "need make": a removed particle, not a sentence.
+  /\bneed\s+(?:make|adjust|note|understand|explain|provide|study|decide|consider|review)\b/gi,
 ];
 
 function grammarSane(text: string): boolean {
@@ -369,7 +506,9 @@ export function scoreText(text: string): EngineScore {
   const detector = detectAI(text).score;
   const readability = calculateReadability(text).fleschReadingEase;
   const pattern = 100 - measurePatterns(text).penalty;
-  const combined = detector * 0.6 + readability * 0.25 + pattern * 0.15;
+  // Pattern now carries the tone and naturalness terms, so it gets the weight
+  // that the published evidence supports for those edits.
+  const combined = detector * 0.55 + readability * 0.2 + pattern * 0.25;
   return {
     detector,
     readability: Math.round(readability * 10) / 10,

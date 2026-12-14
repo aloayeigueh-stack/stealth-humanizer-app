@@ -66,6 +66,33 @@ Counter-intuitive findings that changed the design:
   rewrites do it on 2.7 ([measured](https://textpulse.ai/research/textpulse-style-fingerprints-2026.pdf)).
 - Do **not** force active voice. GPT-class output already uses fewer agentless passives than humans.
 
+## 3b. Tone and naturalness (second research pass)
+
+Tone is measured with Hyland's stance model. In a 30-text academic corpus (108k human tokens vs 90
+GenAI texts), humans **hedge 9.34 vs 7.03** and **boost 4.82 vs 2.19** per 1,000 words
+([ScienceDirect](https://www.sciencedirect.com/science/article/pii/S147515852500030X)). Self-mention is
+the largest single gap in learner-essay data: median **29.0 vs 0 per 1,000 words**
+([AJAL](https://caes.hku.hk/ajal/index.php/ajal/article/download/1554/780/4751)). So the engine
+**rewards** a hedge and a booster. It does not strip them.
+
+Machine tone also shows in **frame markers** — "in this article", "this essay will explore" — at
+**14.55 vs 1.19 per 10,000 words**, and in goal announcements at 7.82 vs 0.89
+([Tandfonline 2026](https://www.tandfonline.com/doi/full/10.1080/23311983.2026.2717067)). Those are
+removed outright.
+
+Naturalness comes from the plain-language tradition, where the evidence is strongest for one edit:
+**nominalisation back to a verb**. Federal guidelines list "hidden verbs" (a light verb plus a noun:
+*make a decision*, *conduct an analysis of*, *provide assistance to*) as the defect to collapse into the
+verb ([plainlanguage.gov](https://www.plainlanguage.gov/guidelines/words/avoid-hidden-verbs)). Measured
+effects: active prose reads **7% faster than passive and 9% faster than nominal**; nominalisations are
+read significantly longer in an eye-tracking corpus; rewriting nominal to verbal raised paraphrase
+accuracy **45%** in jury instructions
+([review with tables](https://scholarship.law.marquette.edu/cgi/viewcontent.cgi?article=1716&context=facpub)).
+
+Expletives ("there is a need to") and officialese ("prior to", "at this point in time") come from the
+same guides. Their evidence is editorial, not experimental, so they are scored lower than the
+nominalisation term.
+
 ## 4. What the engine does
 
 `lib/human-pattern-engine.ts` exports `removeAIPatterns(text, options)`.
@@ -90,6 +117,18 @@ Measured on an AI-style test paragraph (nominalisations, stock phrases, em dashe
 |---|---|---|---|---|
 | Before | 59 | 20.3 | 33 | 45.4 |
 | After | 70 | 28.2 | 45 | 55.8 |
+
+Tone and naturalness pass, run on a stiff policy paragraph (frame markers, hidden verbs, officialese,
+expletives):
+
+| | Detector | Flesch | Pattern | Combined |
+|---|---|---|---|---|
+| Before | 81 | 60.5 | 0 | 56.7 |
+| After | 80 | 69.9 | 78 | 77.5 |
+
+Penalty fell 100 -> 22, hidden verbs 81 -> 0 per 1,000 and officialese 35 -> 0 per 1,000. Six steps kept:
+stock phrases, frame markers, officialese, hidden verbs, de-nominalisation, contractions. The CD text
+still made 0 steps.
 
 Steps kept: stock-phrases, contractions, trim-dashes. On the human-written CD text the engine made
 **0 steps** and returned the text unchanged.
