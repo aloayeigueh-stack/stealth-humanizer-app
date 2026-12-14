@@ -409,9 +409,12 @@ export async function POST(request: NextRequest) {
         originalText: humanizedText,
         candidateText: currentText,
         fallbackText: safeClean(humanizedText),
-        minLexicalOverlap: 0.35,
-        minLengthRatio: 0.6,
-        maxLengthRatio: 1.5,
+        // The rewrite may change the ideas and restructure freely, so a big
+        // drop in shared words is expected. These bounds now match the
+        // governance defaults; they still catch a truncated or bloated reply.
+        minLexicalOverlap: 0.2,
+        minLengthRatio: 0.45,
+        maxLengthRatio: 1.9,
       });
       finalText = guard.text;
       // Intensity-driven anti-detector pass (after the guard so it is never reverted).
@@ -483,7 +486,10 @@ export async function POST(request: NextRequest) {
     // Readability target is 100 too (Flesch reading ease).
     const READABILITY_GOAL = 100;
     const MAX_TARGET_PASSES = 8;
-    if (!isFinishedEngine) {
+    // The local agent takes part in the push, because removing the last AI
+    // patterns needs a rewrite, not a rule. Its candidate is not sent through
+    // the deterministic layers: those are what damaged its prose before.
+    if (!isRudraFree && !isProAcademic) {
       for (
         let pass = 0;
         pass < MAX_TARGET_PASSES &&
@@ -513,10 +519,10 @@ export async function POST(request: NextRequest) {
             temperature: params.temperature,
             topP: params.topP,
           });
-          let candidate = enablePostprocess
+          let candidate = (enablePostprocess && !isLocalAgent)
             ? postprocess(pushed, { light: true, style: resolvedStyle as any, synonymIntensity })
             : pushed;
-          candidate = scrubAIText(candidate);
+          if (!isLocalAgent) candidate = scrubAIText(candidate);
           const candidateDetection = detectAI(candidate);
           passes += 1;
           // Keep the candidate when it raises the weaker of the two scores — the

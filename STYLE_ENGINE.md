@@ -4,6 +4,17 @@
 
 The Style Engine is the core of StealthHumanizer's humanization pipeline. It combines a multi-pass transformation system with configurable tone, style, and level parameters to produce natural, human-like text.
 
+## Rewrite freedom (the top rule)
+
+The rewrite may change the ideas, not only the words: order, merge, split, expand, shorten, reframe or cut an
+idea, and change the structure, the emphasis and the tone. The output must carry the source's message and
+read like a person wrote it, with no AI pattern left. One line holds: do not invent a fact. Names, numbers,
+dates, amounts and what happened must stay true. Keep the source's first person as first person; never turn
+"I" into "the writer". Length is free.
+
+Prompt rules that used to block this ("do NOT change the meaning", "preserve meaning exactly", "preserve
+paragraph breaks exactly", "every idea must appear", "do not add pronouns") were rewritten on 2026-12-14.
+
 ## Pipeline Architecture
 
 ```

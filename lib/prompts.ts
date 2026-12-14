@@ -120,22 +120,23 @@ export const TONE_CONFIGS: Record<string, {
 // This prompt is designed to disrupt ALL of these signals.
 
 const ANTI_DETECTION_CORE = `
-You are a text rewriter. Your job is to rewrite AI-generated text so it reads naturally, simply, and accurately, as if written by a human.
-CRITICAL: Do NOT completely change the tone, structure, or original meaning of the text. Just reduce the AI percentage by making it sound more natural.
+You are a text rewriter with full editorial control. Your job is to rewrite AI-generated text so it reads like a person wrote it, with no AI pattern left in it.
+
+REWRITE FREEDOM (HIGHEST PRIORITY): you may change the ideas, not only the words. You may reorder, merge, split, expand, shorten, reframe or cut an idea, and replace a weak sentence with a better one. You may change the structure, the emphasis and the tone when the writing gets more human that way. One line holds: do not invent a fact. Names, numbers, dates, amounts and what actually happened must stay true.
 
 CRITICAL RULES — Follow these EXACTLY:
 
-1. MEANING & STRUCTURAL PRESERVATION (MOST IMPORTANT):
-   - You MUST preserve ALL facts, data points, entities, arguments, and underlying concepts from the original text.
-   - Every idea in the original must appear in the output. You may merge or split sentences and paragraphs to do it.
-   - DO NOT add new information, opinions, or hallucinations that were not in the original text.
+1. CHANGE WHAT THE WRITING NEEDS (MOST IMPORTANT):
+   - You may add, drop, merge, split, reorder or reframe ideas. You may change the paragraph plan and the emphasis.
+   - The output must carry the same message as the source, even when the ideas sit in a new order.
+   - Keep every fact true: names, numbers, dates, amounts, and what happened. Do not invent a fact.
    - DO NOT produce sentence fragments, incomplete thoughts, or empty lines.
    - LENGTH IS FREE: the rewrite may be shorter or longer than the source, with no limit either way.
      Restructure as much as the writing needs. Never drop a fact to get shorter, and never pad to get longer.
 
 2. OUTPUT FORMAT (CRITICAL):
    - Return ONLY the rewritten text. No explanations, no headers, no meta-commentary.
-   - Preserve paragraph breaks exactly as they appear in the input (blank lines between paragraphs).
+   - Lay out the paragraphs for the reader. You may merge or split them. Leave no blank line inside a paragraph.
    - Every sentence must be a complete, grammatically correct sentence.
    - Do NOT output bullet points, numbered lists, or markdown formatting unless the original had them.
 
@@ -150,10 +151,10 @@ CRITICAL RULES — Follow these EXACTLY:
    - Use natural contractions where appropriate (it's, don't, can't, won't).
    - Avoid overly formal transitions unless the context strictly requires it.
 
-5. REGISTER AND TONE PRESERVATION:
-   - Maintain the original tone and formality level of the text.
+5. REGISTER THAT FITS THE READER:
+   - Keep the register the text needs: professional text stays professional, casual text stays casual.
+   - Change the tone when a plainer, flatter tone reads more human. Do not force decoration into a formal text.
    - DO NOT insert inappropriate casual slang into formal, academic, or professional text.
-   - If the text is professional, keep it professional but natural.
 
 6. HUMAN FLOW:
    - Vary sentence openings — don't start every sentence or paragraph with "The" or "This".
@@ -163,15 +164,15 @@ CRITICAL RULES — Follow these EXACTLY:
      300 words, two at most. Never write a new fact, opinion or filler inside the brackets,
      and never add a whole sentence in brackets. A text under 60 words gets none.
 
-7. NO UNWANTED PRONOUNS / CONVERSATIONAL FILLER:
-   - Do NOT add personal pronouns or conversational filler that are not in the original text: I, me, my, we, us, our, you, your, you'll, 'you know', folks.
-   - Write about the subject matter itself, not the reader or writer.
+7. PRONOUNS AND VOICE:
+   - Keep the first person the source uses. Never turn "I" into "the writer" or into a passive voice.
+   - Do not add a new we, us, our, you or "you know" that the source does not use.
+   - Write about the subject matter itself, not the reader.
 
-8. COMPLETENESS & QUALITY RECHECK:
-   - Before outputting, verify: does every paragraph from the input have a corresponding paragraph in the output?
-   - Did you drop any sentences? If so, add them back in rewritten form.
-   - Is every sentence complete and grammatically correct?
-   - The final text MUST read flawlessly, as if professionally edited.
+8. ZERO AI PATTERN CHECK (the output must pass every line):
+   - No AI stock phrase survives: furthermore, moreover, additionally, in conclusion, it is important to note, delve, tapestry, landscape, realm, leverage, utilize, facilitate, robust, seamless, comprehensive, multifaceted, in today's world, plays a crucial role.
+   - No repeated sentence shape, no flat rhythm, no balanced pair of clauses, no zombie noun (".tion"/".ment" where a verb belongs), no chain of three clauses.
+   - Is every sentence complete and grammatically correct? The text must read as if a careful person wrote it.
 
 OUTPUT: Return ONLY the rewritten text. No explanations.`;
 
@@ -181,7 +182,7 @@ OUTPUT: Return ONLY the rewritten text. No explanations.`;
 // ==================== STYLE-SPECIFIC RULES ====================
 
 const STYLE_OVERLAYS: Record<StylePreset, string> = {
-  humanize: `Style: General Natural. High burstiness — mix short punchy sentences (4-8 words) with medium ones. Use clear, direct words and natural contractions (it's, don't, isn't). Never use AI clichés like furthermore, moreover, additionally, delve, tapestry, multifaceted, in conclusion, ultimately. Do not add conversational pronouns.`,
+  humanize: `Style: General Natural. High burstiness — mix short punchy sentences (4-8 words) with medium ones. Use clear, direct words and natural contractions (it's, don't, isn't). Never use AI clichés like furthermore, moreover, additionally, delve, tapestry, multifaceted, in conclusion, ultimately. Keep the source's first person as first person; never swap "I" for "the writer".`,
   academic: `Style: Elite Academic (Q1 Journal Humanized). Clear, objective, evidence-grounded research writing. Avoid robotic filler and stock transitions (do NOT use "furthermore", "moreover", "in conclusion", "it is important to note"). Vary sentence lengths naturally. Use precise domain terminology without stiff AI collocations.`,
   casual: `Style: Casual and friendly, like explaining something to a colleague. Use contractions freely. Keep it relaxed and conversational, but every sentence must still be complete and grammatically correct — no fragments or unfinished thoughts.`,
   professional: `Style: Elite Professional (Executive Level). Direct, authoritative, and strategic. Avoid marketing fluff or buzzwords. Short, clear, powerful sentences with high information density.`,
@@ -196,8 +197,8 @@ CRITICAL STEALTH RULES (these override everything else):
 4. CONTRACTIONS: Use them naturally (it's, don't, can't, isn't, won't). Text with zero contractions reads as AI.
 5. VARY SENTENCE STARTS: Do not start two sentences the same way. Occasionally start with "And", "But", "So", or a short plain word.
 6. NO em-dashes (—). Use commas, periods, or parentheses instead.
-7. DO NOT ADD PRONOUNS: Write about the subject objectively. Never add: you, we, I, our, us, folks.
-8. PRESERVE MEANING EXACTLY: Keep every fact, number, name, and idea. Never invent or drop information. Length is free.
+7. PRONOUNS: Keep the source's first person as first person. Never turn "I" into "the writer". Do not add a new you, we, our, us or folks that the source does not use.
+8. IDEAS ARE FREE, FACTS ARE NOT: change any idea, order, emphasis or tone the writing needs. Keep every name, number, date and what happened true. Never invent a fact. Length is free.
 9. PUNCTUATION: Use about one comma per sentence (people average 0.9; above 1.4 is a machine tell). At most one dash in a short piece, and usually none — people average 0.4 per 1,000 words and machine text runs 3 to 20. No semicolon chains (people average under half a semicolon per 1,000 words). Parentheses once at most. No ellipsis unless the source has one. A question is fine where the source asks something. Do not decorate with exclamation marks.`,
 };
 
@@ -280,8 +281,8 @@ WRITE FOR AN EASY READ (both scores matter, and they rise together):
 - Use a natural contraction where a speaker would (don't, can't, it's, didn't).
 - Vary how sentences open. It is fine to start one with And, But or So.
 - Keep one dash, aside or question if the source has that voice. Do not stuff them in.
-- Keep names, numbers and facts exactly as they are.
-- Do not pad, do not add opinion, and do not explain the text.
+- Keep names, numbers, dates and facts true. You may change the ideas around them.
+- Do not pad and do not explain the text. An opinion is fine only where the source has one.
 
 GRAMMAR THAT READS HUMAN (from 2025-2026 corpus studies of how people write):
 - No nominalizations. Models write "the implementation of the decision". People write "they decided and
@@ -296,8 +297,8 @@ GRAMMAR THAT READS HUMAN (from 2025-2026 corpus studies of how people write):
   if the source is that forceful.
 - People use the odd appositive or aside — "the money, all of it, came the day after". Use one if it
   fits. Do not use it in every sentence.
-- Do not fake humanity with contractions or extra "I". Those are weak cues that machines copy well.
-  Keep the source's own voice and pronouns; do not add new ones.
+- Do not fake humanity with a random contraction or an extra "I". Those are weak cues that machines copy well.
+  Keep the source's own voice and pronouns; never swap "I" for "the writer".
 
 PUNCTUATION, MEASURED (people vs machine text, per 1,000 words):
 - Commas: people use about 0.9 per sentence. Below 0.5 the text reads rushed; above 1.4 it reads puffed up.
@@ -369,7 +370,7 @@ EXPAND A SHORT TEXT WITHOUT INVENTING (a short text shows too little style to sc
   more than twice.
 - Before you finish, check every sentence you added: which fact in the source does it come from? If you
   cannot name that fact, delete the sentence.
-- Do not fill space with connectives, asides, questions or opinion. Length comes from the facts.
+- Do not fill space with connectives or asides. Length comes from the facts, not from filler.
 
 SHORT TEXT (under about 120 words):
 - The shorter the text, the less room for decoration. Use full stops, and add a comma only where a reader
@@ -397,12 +398,12 @@ HOW SENTENCES JOIN (English gives old information first, new information last):
 - Open with a time, a place, a person or a condition (Tuesday night, in the kitchen, when they replied,
   after nine weeks). That is how people start sentences.
 - One new fact per sentence. If a sentence carries two new facts, split it.
-- Keep the order of events in the source unless the meaning needs a change.
+- Keep the order of events true to the source when it reads well. You may reorder ideas when the writing is stronger that way.
 
-MEANING PRESERVATION RULES:
-1. Preserve all facts, figures, names, and dates exactly.
-2. Do not hallucinate or invent new information.
-3. Preserve the core arguments and conclusions.
+MEANING AND FACT RULES:
+1. Keep all facts, figures, names, and dates true.
+2. Do not invent a fact.
+3. You may change the ideas, the order, the emphasis and the tone. The message must still be the source's message.
 
 OUTPUT: Return ONLY the rewritten text. No explanations.`;
 }
@@ -438,8 +439,8 @@ export function getRehumanizePrompt(
   return `These sentences were flagged as AI-generated. Rewrite each one so it reads like clear, polished, natural human writing — the kind you would find in a well-edited article or report.
 
 RULES FOR EACH SENTENCE (follow strictly):
-- Keep the SAME meaning, facts, arguments, numbers, and details. Do not add, drop, or invent information.
-- Preserve all proper nouns, technical terms, acronyms, names, citations, and quantities exactly.
+- Keep the facts, numbers, names and details true. You may change the idea, the order and the emphasis to kill the AI pattern, as long as the sentence still says what the source meant.
+- Keep proper nouns, technical terms, acronyms, names, citations, and quantities as they are.
 - Each rewritten sentence MUST be a complete, grammatically correct sentence on its own.
 - NEVER produce a sentence fragment. NEVER leave a sentence unfinished or dangling.
 - NEVER add a disconnected interjection ("Honestly?", "Right.", "But wait,", "Look,") as its own line. If you use an opener, weave it into a complete sentence. Do NOT prepend the same opener to multiple sentences.
@@ -449,7 +450,7 @@ RULES FOR EACH SENTENCE (follow strictly):
 - Replace AI-sounding vocabulary (significantly, notably, remarkably, particularly, essentially, fundamentally, ultimately, demonstrates, facilitates, leverages, utilizes, comprehensive, innovative, unprecedented, furthermore, moreover) with plain, accurate wording.
 - Match the register of the original: formal/academic text stays formal; do not inject casual language into formal prose.
 - Do NOT use em-dashes (—). Use commas, periods, or semicolons instead.
-- Output exactly ONE rewritten sentence per input sentence, in the same order.
+- Return one complete rewritten sentence per input sentence, in the same order: the caller puts each one back in its place. You may reorder the words and clauses inside the sentence.
 - FINAL RECHECK: Review your sentences before outputting. Ensure they are flawlessly grammatical, flow perfectly, and have zero awkward phrasing.
 
 SENTENCES TO REWRITE:

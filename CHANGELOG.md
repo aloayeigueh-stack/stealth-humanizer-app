@@ -7,6 +7,37 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed — rewrite freedom, and the rules that blocked it
+
+The app must be able to change the ideas and rewrite the text until no AI
+pattern is left. Several prompt rules stopped that, so they are rewritten:
+
+- **Core rewrite rule:** "Do NOT completely change the tone, structure, or
+  original meaning", "PRESERVE MEANING EXACTLY" and "Every idea in the original
+  must appear" became one rule: ideas, order, emphasis, structure and tone are
+  free; names, numbers, dates and what happened must stay true. The one hard
+  line is inventing a fact.
+- **Pronouns:** "Do NOT add pronouns / never add I, we, us" became "keep the
+  source's first person as first person; never turn 'I' into 'the writer';
+  do not add a new we/you the source does not use." The old rule contradicted
+  the first-person output the app is meant to keep.
+- **Paragraphs:** "preserve paragraph breaks exactly" and "every paragraph from
+  the input must have a corresponding paragraph" became "lay out the paragraphs
+  for the reader; merge or split them freely."
+- **Register:** "maintain the original tone and formality" became "keep the
+  register the reader needs; change the tone when a plainer tone reads human."
+- **Rehumanize prompt:** "keep the SAME meaning / do not add or drop" opens up
+  to idea and order change inside a sentence; the one-sentence-in, one-sentence-
+  out contract stays, because the caller puts each line back in place.
+- **Completeness check** now asks for zero AI patterns (stock phrases, repeated
+  sentence shapes, flat rhythm, zombie nouns, three-clause chains), not for a
+  sentence-for-sentence copy.
+- **Route:** the local agent now takes part in the score-push loop, with the
+  deterministic layers still off, so a remaining AI pattern can be removed by a
+  rewrite rather than by a blind word swap. The rewrite guard bounds drop to
+  0.2 lexical overlap and 0.45–1.9 length ratio, so a real restructure is not
+  reverted.
+
 ### Fixed — empty answers, and post-processing damage on the local agent
 
 Two faults made `/api/humanize` give a wrong result on the local agent.
