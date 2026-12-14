@@ -245,9 +245,10 @@ export default function Humanizer({ showToast, onGoToSettings, isFirstVisit }: H
       const response = await fetch(`${BASE_PATH}/api/humanize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Hard client-side bound so the wait is never literally endless — the
-        // server normally answers (or errors) well inside its own budgets.
-        signal: AbortSignal.timeout(170_000),
+        // The app is allowed to take the time it needs for a perfect rewrite.
+        // This bound only stops a dead connection; it matches the server's
+        // 15-minute model timeout and its 40-pass loop.
+        signal: AbortSignal.timeout(3_600_000),
         body: JSON.stringify({
           text: inputText, style, intensity,
           model: providerId, apiKey, targetScore, language, writingSample,

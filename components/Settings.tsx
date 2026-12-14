@@ -51,7 +51,7 @@ export default function Settings({ showToast }: SettingsProps) {
       <div className="bg-dark-800/50 border border-dark-700/50 rounded-xl p-4 flex items-start gap-3">
         <Shield className="w-5 h-5 text-accent-400 flex-shrink-0 mt-0.5" />
         <div>
-          <p className="text-sm text-dark-200">An answer must come back within 45 seconds.</p>
+          <p className="text-sm text-dark-200">The app waits up to 15 minutes for an answer, and keeps asking until the text reaches the score.</p>
           <p className="text-xs text-dark-400 mt-1">The agent writes each rewrite into the endpoint&apos;s job folder. If it writes nothing in time, the page shows an error.</p>
         </div>
       </div>

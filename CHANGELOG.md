@@ -7,6 +7,24 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed — the app spends the time a perfect rewrite needs
+
+Every early cut-off is raised, so a slow model or a longer push loop is no
+longer stopped before it finishes:
+
+- Model call timeout: 45 s -> **15 min** (`lib/providers.ts`, `fetchWithRetry`).
+- Route budget: `maxDuration` 120 -> **3600** s (`app/api/humanize/route.ts`).
+- Score-push loop: 8 -> **40 passes**, and it stops only after **3 flat passes
+  in a row**, so one unlucky pass no longer ends the run.
+- Browser bound: 170 s -> **60 min** (`components/Humanizer.tsx`).
+- Agent bridge wait: 40 s -> **15 min** (`.tools/agent-model/server.mjs`,
+  `AGENT_MODEL_WAIT_MS`).
+- Settings copy now says the app waits up to 15 minutes and keeps asking until
+  the text reaches the score (`components/Settings.tsx`).
+
+Time is spent on work that raises the score: a pass is kept only when the weaker
+of the two scores rises, so more passes cost time, not quality.
+
 ### Changed — rewrite freedom, and the rules that blocked it
 
 The app must be able to change the ideas and rewrite the text until no AI

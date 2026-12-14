@@ -70,7 +70,11 @@ async function llmSelfCheck(
 // 100 words. A 600-word essay runs ~90s upstream; we set maxDuration=120 so
 // long inputs don't get killed mid-call. The fetch inside rudra-free.ts
 // caps at 110s so we get a clean error response back instead of Vercel's 504.
-export const maxDuration = 120;
+// No early cut-off: the app is allowed to spend the time it needs on the
+// rewrite and the score-push loop. 3600s is the longest a hosting plan may
+// grant; the local dev server ignores it. fetchWithRetry and the browser bound
+// in components/Humanizer.tsx are raised to match.
+export const maxDuration = 3600;
 
 export async function POST(request: NextRequest) {
   const parsedRequest = await parseJsonBody(request, humanizeSchema);
@@ -485,7 +489,11 @@ export async function POST(request: NextRequest) {
     const targetScoreGoal = Math.min(100, Math.max(50, Math.round(targetScore || 100)));
     // Readability target is 100 too (Flesch reading ease).
     const READABILITY_GOAL = 100;
-    const MAX_TARGET_PASSES = 8;
+    // As many passes as the text needs. Each pass asks for the weakest
+    // sentences and keeps a candidate only when the weaker of the two scores
+    // rises, so more passes cost time, not quality.
+    const MAX_TARGET_PASSES = 40;
+    let stalls = 0;
     // The local agent takes part in the push, because removing the last AI
     // patterns needs a rewrite, not a rule. Its candidate is not sent through
     // the deterministic layers: those are what damaged its prose before.
@@ -534,8 +542,12 @@ export async function POST(request: NextRequest) {
           if (afterWeaker > beforeWeaker || (afterWeaker === beforeWeaker && betterHuman && betterRead)) {
             bestText = candidate;
             bestDetection = candidateDetection;
+            stalls = 0;
           } else {
-            break;
+            // One flat pass can be bad luck on the sentences picked. Three in a
+            // row means the text is at its plateau, and more time will not help.
+            stalls += 1;
+            if (stalls >= 3) break;
           }
         } catch {
           break;

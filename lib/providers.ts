@@ -64,12 +64,12 @@ function sanitizeGeminiModel(model: string): string {
 export async function fetchWithRetry(
   rawUrl: string,
   options: RequestInit = {},
-  // 45s single attempt: LLM generations (thinking models especially) routinely
-  // exceed 30s, and a 30s × 2-retry budget (60s+) overruns the Vercel Hobby
-  // function clamp — the function gets killed mid-flight and the browser shows
-  // a bare "Failed to fetch". One 45s attempt keeps the worst case inside the
-  // function budget so callers always get a real JSON error they can display.
-  timeoutMs: number = 45_000,
+  // 15 minutes for a single attempt. The app is set to take as long as it
+  // needs for a perfect rewrite, so a slow local agent must not be cut off.
+  // The old 45s bound was there to fit a Vercel Hobby function clamp; the route
+  // now declares maxDuration 3600, and the browser bound in Humanizer.tsx was
+  // raised with it. Lower this one value to make the app fast again.
+  timeoutMs: number = 900_000,
   maxRetries: number = 0,
 ): Promise<Response> {
   const url = sanitizeUrl(rawUrl);
