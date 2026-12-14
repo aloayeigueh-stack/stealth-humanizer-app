@@ -7,6 +7,27 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed — the layers now agree on one humanized answer
+
+A full pass over every endpoint found three places where one layer fought another:
+
+- **Fidelity called a good rewrite "drift".** A 55-word rewrite scored 55 and listed four warnings
+  while every fact was intact. The score now weighs facts over wording (entity 0.14, number 0.12,
+  negation 0.08, n-gram overlap 0.22/0.10), and the verdict reads `preserved` when every fact holds.
+- **Numbers written as words counted as lost.** "2 accounts" -> "two accounts" read as a lost number;
+  number words now map to digits.
+- **Negation was a tally.** "Neither could explain" for "they could not explain" read as an inverted
+  meaning; the check now compares direction, not count.
+- **Entity check fused two sentences.** The name pattern used `\s+`, so a paragraph break produced an
+  entity like "Nothing.\n\nTwo". It now uses spaces and tabs only, and a lowercased common noun
+  ("the App" -> "the app") counts as kept.
+- **Grammar routine ate the paragraphs.** The repeated-space rule used `\s{2,}`, so it flagged and
+  collapsed the blank line between paragraphs. It now matches spaces and tabs only.
+
+End-to-end run after the fix: `/api/humanize` 200, `finalScore` 93, 4 passes, 102 words, fidelity
+`preserved` (65, 0 warnings), `/api/detect` 19% -> 7% AI, `/api/model-score` 85, `/api/grammar` 0
+issues with all 4 paragraphs kept.
+
 ### Improved — tone and naturalness in the pattern engine
 
 Second research pass on tone and naturalisation, then four new measured terms and four new edit

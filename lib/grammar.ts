@@ -32,7 +32,9 @@ const LOCAL_RULES: Array<{
   { type: 'punctuation', pattern: /\s+([,.;:!?])/g, replacement: '$1', explanation: 'Removes spaces before punctuation.' },
   // Skips digit,punct,digit so thousands separators like "147,570" are never "corrected".
   { type: 'punctuation', pattern: /([,.;:!?])(?!\d)([^\s\d”’"')\]}])/g, replacement: '$1 $2', explanation: 'Adds a missing space after punctuation.' },
-  { type: 'punctuation', pattern: /\s{2,}/g, replacement: ' ', explanation: 'Collapses repeated spaces.' },
+  // Spaces and tabs only. A paragraph break is two newlines, and collapsing it
+  // ran every paragraph of a humanized answer into one block.
+  { type: 'punctuation', pattern: /[ \t]{2,}/g, replacement: ' ', explanation: 'Collapses repeated spaces.' },
 ];
 
 function preserveCase(original: string, replacement: string): string {

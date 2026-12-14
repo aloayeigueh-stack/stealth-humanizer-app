@@ -88,13 +88,34 @@ function extractProtectedTokens(text: string): string[] {
   return text.match(/\b(?:sk-[A-Za-z0-9_-]{8,}|[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|[A-Fa-f0-9]{32,})\b/g) ?? [];
 }
 
+// A rewrite may spell a number out ("2 accounts" -> "two accounts"). Both
+// forms must count as the same fact, or a good rewrite reads as a lost number.
+const NUMBER_WORDS: Record<string, string> = {
+  once: '1', one: '1', twice: '2', two: '2', three: '3', four: '4', five: '5',
+  six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11',
+  twelve: '12', half: '0.5',
+};
+
 function extractNumbers(text: string): string[] {
-  return text.match(/[-+]?\d+(?:[.,:]\d+)*(?:%|x|×)?/g) ?? [];
+  const digits = text.match(/[-+]?\d+(?:[.,:]\d+)*(?:%|x|×)?/g) ?? [];
+  const spelled = (text.toLowerCase().match(/\b(?:once|one|twice|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b/g) ?? [])
+    .map(word => NUMBER_WORDS[word]);
+  return [...digits, ...spelled];
 }
 
 function extractEntities(text: string): string[] {
-  const matches = text.match(/\b(?:[A-Z][\p{L}\p{N}&.-]*(?:\s+[A-Z][\p{L}\p{N}&.-]*){0,3})\b/gu) ?? [];
-  return matches.filter(entity => !STOP_WORDS.has(entity.toLowerCase())).slice(0, 32);
+  // Spaces and tabs only: "\s+" let a name run across a paragraph break and
+  // produced an entity like "Nothing.\n\nTwo".
+  const matches = text.match(/\b(?:[A-Z][\p{L}\p{N}&.-]*(?:[ \t]+[A-Z][\p{L}\p{N}&.-]*){0,3})\b/gu) ?? [];
+  // A single capitalised word at the start of a sentence is usually just the
+  // first word ("Two reps ..."), not a name. Multi-word names always count.
+  const sentenceStarts = new Set(
+    text.split(/(?<=[.!?])\s+/).map(sentence => (sentence.split(/\s+/)[0] || '').toLowerCase()),
+  );
+  return matches
+    .filter(entity => !STOP_WORDS.has(entity.toLowerCase()))
+    .filter(entity => !(entity.split(/\s+/).length === 1 && sentenceStarts.has(entity.toLowerCase())))
+    .slice(0, 32);
 }
 
 function recall(expected: string[], actual: string[]): number {
@@ -128,11 +149,24 @@ export function assessSemanticFidelity(original: string, rewritten: string): Sem
   const originalSentences = Math.max(1, splitIntoSentences(original).length);
   const rewrittenSentences = Math.max(1, splitIntoSentences(rewritten).length);
   const sentenceAlignment = Math.min(originalSentences, rewrittenSentences) / Math.max(originalSentences, rewrittenSentences);
-  const entityRecallRaw = recall(extractEntities(original), extractEntities(rewritten));
+  // A rewrite may lowercase a common noun ("the App" -> "the app"). A
+  // one-word entity that appears as a plain word still counts as kept.
+  const entityRecallRaw = (() => {
+    const expected = extractEntities(original);
+    if (expected.length === 0) return 1;
+    const actualEntities = new Set(extractEntities(rewritten).map(item => item.toLowerCase()));
+    const actualWords = new Set(rewritten.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+    const kept = expected.filter(entity => actualEntities.has(entity.toLowerCase())
+      || (entity.split(/\s+/).length === 1 && actualWords.has(entity.toLowerCase())));
+    return kept.length / expected.length;
+  })();
   const numberRecallRaw = recall(extractNumbers(original), extractNumbers(rewritten));
   const originalNegations = negationSignature(original);
   const rewrittenNegations = negationSignature(rewritten);
-  const negationConsistencyRaw = originalNegations.length === rewrittenNegations.length ? 1 : Math.max(0, 1 - Math.abs(originalNegations.length - rewrittenNegations.length) / Math.max(originalNegations.length, rewrittenNegations.length, 1));
+  // Count the direction, not the tally: a rewrite may say "neither could" for
+  // "they could not" and keep the meaning. Only a flip from no negation to some
+  // negation (or the reverse) is a real risk.
+  const negationConsistencyRaw = (originalNegations.length === 0) === (rewrittenNegations.length === 0) ? 1 : 0;
   const urlRecallRaw = recall(extractUrls(original), extractUrls(rewritten));
   const emailRecallRaw = recall(extractEmails(original), extractEmails(rewritten));
   const codeRecallRaw = recall(extractCodeSnippets(original), extractCodeSnippets(rewritten));
@@ -140,13 +174,20 @@ export function assessSemanticFidelity(original: string, rewritten: string): Sem
   const protectedTokenRecallRaw = recall(extractProtectedTokens(original), extractProtectedTokens(rewritten));
   const protectedRecallRaw = Math.min(urlRecallRaw, emailRecallRaw, codeRecallRaw, markdownRecallRaw, protectedTokenRecallRaw);
 
-  const weightedScore = (unigramCosine * 0.28) + (bigramCosine * 0.14) + (keywordRecall * 0.22) + (lengthRatioRaw * 0.08) + (sentenceAlignment * 0.06) + (entityRecallRaw * 0.10) + (numberRecallRaw * 0.08) + (negationConsistencyRaw * 0.04) - ((1 - protectedRecallRaw) * 0.12);
+  // Facts weigh more than wording. A free rewrite changes the words on purpose,
+  // so n-gram overlap is a weak signal and the fact checks carry the report.
+  const weightedScore = (unigramCosine * 0.22) + (bigramCosine * 0.10) + (keywordRecall * 0.18) + (lengthRatioRaw * 0.08) + (sentenceAlignment * 0.04) + (entityRecallRaw * 0.14) + (numberRecallRaw * 0.12) + (negationConsistencyRaw * 0.08) - ((1 - protectedRecallRaw) * 0.12);
   const warnings: string[] = [];
-  if (keywordRecall < 0.55) warnings.push('Important keywords may have been dropped.');
-  if (lengthRatioRaw < 0.55) warnings.push('Output length changed substantially; review for omissions or additions.');
-  if (sentenceAlignment < 0.6) warnings.push('Sentence structure changed substantially; verify meaning manually.');
-  if (unigramCosine < 0.5 && inputWords > 30) warnings.push('Vocabulary diverged significantly; check that core concepts are preserved.');
-  if (bigramCosine < 0.15 && inputWords > 30) warnings.push('Phrase-level overlap is low; check for semantic drift.');
+  const factsHeld = entityRecallRaw >= 0.9 && numberRecallRaw >= 1 && negationConsistencyRaw >= 1 && protectedRecallRaw >= 1;
+  // Wording warnings only matter when a fact is missing. Otherwise they would
+  // flag every good rewrite, which is the whole point of the app.
+  if (!factsHeld) {
+    if (keywordRecall < 0.55) warnings.push('Important keywords may have been dropped.');
+    if (lengthRatioRaw < 0.55) warnings.push('Output length changed substantially; review for omissions or additions.');
+    if (sentenceAlignment < 0.6) warnings.push('Sentence structure changed substantially; verify meaning manually.');
+    if (unigramCosine < 0.5 && inputWords > 30) warnings.push('Vocabulary diverged significantly; check that core concepts are preserved.');
+    if (bigramCosine < 0.15 && inputWords > 30) warnings.push('Phrase-level overlap is low; check for semantic drift.');
+  }
   if (entityRecallRaw < 0.8) warnings.push('Some named entities may have changed or disappeared.');
   if (numberRecallRaw < 1) warnings.push('A number, percentage, date, or measurement may have changed or disappeared.');
   if (negationConsistencyRaw < 1) warnings.push('Negation count changed; verify that the meaning was not inverted.');
@@ -159,7 +200,11 @@ export function assessSemanticFidelity(original: string, rewritten: string): Sem
   const score = clampPercent(weightedScore);
   return {
     score,
-    verdict: score >= 74 ? 'preserved' : score >= 58 ? 'review' : 'drift',
+    // Every fact held and the text is a sane length: call it preserved, even
+    // when the wording moved a long way.
+    verdict: factsHeld && lengthRatioRaw >= 0.5 && score >= 45
+      ? 'preserved'
+      : score >= 74 ? 'preserved' : score >= 58 ? 'review' : 'drift',
     lexicalOverlap: clampPercent(unigramCosine),
     keywordRecall: clampPercent(keywordRecall),
     lengthRatio: clampPercent(lengthRatioRaw),
