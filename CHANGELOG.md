@@ -7,6 +7,24 @@ this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed — empty answers, and post-processing damage on the local agent
+
+Two faults made `/api/humanize` give a wrong result on the local agent.
+
+1. **Empty success.** The agent bridge returns 200 with empty content when the
+   answer file it watches exists but is not written yet (a writer that redirects
+   creates the file first). The route passed that empty string to the response:
+   `success: true`, `wordCount.output: 0`, blank panel. The route now returns
+   502 `empty_model_output`, and `.tools/agent-model/server.mjs` waits for a
+   non-empty file instead of returning it.
+2. **Mangled text.** The deterministic layers were built for weak model output.
+   On the CD/funds text they wrote "an set up ACH link" for "an established ACH
+   link" and "should obvious overnight" for "should clear overnight". The local
+   agent (`model: local` or `lm-studio`) now counts as a finished engine, like
+   Rudra and Pro Academic: its text is kept as written, and only the detector
+   scores it. `lib/prompts.ts` now states the bracket-aside rule directly, since
+   the deterministic aside step no longer runs on the agent's text.
+
 ### Added — safe bracket aside in the deterministic layer
 
 `addSafeAside()` in `lib/postprocess.ts` wraps one subordinate clause that is

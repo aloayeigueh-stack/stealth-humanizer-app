@@ -9,6 +9,7 @@ export type ValidationErrorCode =
   | 'too_large'
   | 'unauthorized'
   | 'rate_limited'
+  | 'empty_model_output'
   | 'internal';
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;

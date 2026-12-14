@@ -7,8 +7,6 @@ import { detectAI, detectLanguage } from '@/lib/detector';
 import { postprocess, corpusAwarePostprocess, safeClean, intensityPostprocess, scrubAIText } from '@/lib/postprocess';
 import { localRehumanizeSentence, replaceSentencesInText } from '@/lib/rehumanize';
 import { rescueForBest } from '@/lib/rescue';
-import { maximize } from '@/lib/maximize';
-import { isFormalStyle } from '@/lib/humanize-transforms';
 import { loadStyleModelAsync, loadStyleModel, hasStyleModel } from '@/lib/style-model';
 import { calibrateWithCorpus } from '@/lib/detector';
 import { chainModels } from '@/lib/chain';
@@ -125,6 +123,14 @@ export async function POST(request: NextRequest) {
     // they are pre-configured. Skip all the provider/cli/apiKey checks.
     const isRudraFree = model === 'rudra-free';
     const isProAcademic = model === 'pro-academic';
+    // The local agent (Buffy) writes a finished rewrite, in the same way the
+    // Rudra model does. The deterministic layers below were built for weak
+    // model output and damage clean prose: on the CD/funds text they turned
+    // "should clear overnight" into "should obvious overnight" and
+    // "an established ACH link" into "an set up ACH link". So the agent text
+    // is kept as written, and only the detector scores it.
+    const isLocalAgent = String(model) === 'local' || model === 'lm-studio';
+    const isFinishedEngine = isRudraFree || isProAcademic || isLocalAgent;
     if (!isRudraFree && !isProAcademic && !apiKey) return NextResponse.json(validationError('invalid_input', 'Missing required fields', requestId), { status: 400 });
     // Reject CLI-only runners on the primary model AND anywhere in the chain —
     // chainModels flows through lib/chain into the CLI-capable runtime, so an
@@ -212,7 +218,7 @@ export async function POST(request: NextRequest) {
           }
           // Same bypass as the single-text path: rudra-free and pro-academic
           // outputs are already clean — the synonym/corpus layers damage them.
-          const postprocessed = (!isRudraFree && !isProAcademic && enablePostprocess)
+          const postprocessed = (!isFinishedEngine && enablePostprocess)
             ? postprocess(rewritten, { light: true, style: resolvedStyle as any, synonymIntensity })
             : rewritten;
           const final = scrubAIText(postprocessed);
@@ -276,6 +282,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // An empty model answer must not become a "success" with no text. The
+    // agent bridge returns a 200 with empty content when the answer file it
+    // watches was created but not yet written, and the old code passed that
+    // empty string all the way to the response (wordCount 0, blank panel).
+    if (humanizedText.trim().length === 0) {
+      logRequestError(requestId, 'empty_model_output', 'The model returned an empty answer.');
+      return NextResponse.json(
+        validationError(
+          'empty_model_output',
+          'The model returned an empty answer. The agent endpoint replied with no text. Try again.',
+          requestId,
+        ),
+        { status: 502 },
+      );
+    }
+
     let passes = 1;
     let currentText = humanizedText;
 
@@ -287,7 +309,7 @@ export async function POST(request: NextRequest) {
     // outputs and actively degrades their text — running it would mangle
     // contractions, re-introduce AI fingerprints, and shorten the output.
     // Bypass every post-LLM layer for both and let the output stand as-is.
-    if (!isRudraFree && !isProAcademic) {
+    if (!isFinishedEngine) {
       // ==================== LAYER 2: Post-Processing ====================
       // Always apply corpus-aware post-processing if model is loaded
       if (useCorpus) {
@@ -369,10 +391,11 @@ export async function POST(request: NextRequest) {
     let finalText: string;
     if (isRudraFree) {
       finalText = currentText;
-    } else if (isProAcademic) {
-      // The inversion engine already de-clichés and grammar-gates its output
-      // internally. scrubAIText's de-pronoun transforms and intensity
-      // rewrites would re-mangle academic register on top of a clean result.
+    } else if (isProAcademic || isLocalAgent) {
+      // A finished engine is kept as written. The inversion engine already
+      // de-clichés and grammar-gates its own output, and the local agent's
+      // answer is the rewrite itself. scrubAIText and the intensity rewrites
+      // would re-mangle clean prose on top of a clean result.
       finalText = currentText;
     } else {
       const guard = applyRewriteRegressionGuard({
@@ -419,7 +442,7 @@ export async function POST(request: NextRequest) {
     // sentences the detector counts, and it keeps the repair only when the
     // weaker of the two scores goes up. A weak model can then not do worse
     // than the text it wrote.
-    {
+    if (!isFinishedEngine) {
       const repaired = rescueForBest(finalText, { language: resolvedLanguage });
       finalText = repaired.text;
     }
@@ -430,7 +453,7 @@ export async function POST(request: NextRequest) {
     // text was NOT changed, apply the shared register-aware deterministic
     // pass. It changes the text through grammar-gated transforms only —
     // never through the synonym-swap cascade that previously mangled prose.
-    if (finalText.trim().toLowerCase() === text.trim().toLowerCase()) {
+    if (finalText.trim().toLowerCase() === text.trim().toLowerCase() && !isFinishedEngine) {
       finalText = applyHumanizeTransforms(finalText, { style: resolvedStyle });
       finalText = rescueForBest(finalText, { language: resolvedLanguage }).text;
     }
@@ -443,7 +466,7 @@ export async function POST(request: NextRequest) {
     // Post-processing must never make the text score lower than the model's own
     // output. Compare the two and keep the better one, so a clean rewrite is not
     // damaged by the deterministic passes.
-    if (!isRudraFree && !isProAcademic) {
+    if (!isFinishedEngine) {
       const rawModelDetection = detectAI(humanizedText);
       const processedDetection = detectAI(finalText);
       if (weakerOf(processedDetection) < weakerOf(rawModelDetection)) {
@@ -460,7 +483,7 @@ export async function POST(request: NextRequest) {
     // Readability target is 100 too (Flesch reading ease).
     const READABILITY_GOAL = 100;
     const MAX_TARGET_PASSES = 8;
-    if (!isRudraFree && !isProAcademic) {
+    if (!isFinishedEngine) {
       for (
         let pass = 0;
         pass < MAX_TARGET_PASSES &&
@@ -518,16 +541,8 @@ export async function POST(request: NextRequest) {
     // Last repair, after every other pass has had its turn. Nothing downstream
     // rewrites the text from here, so a weak model's leftovers ("furthermore",
     // "has help", a 30-word sentence) cannot reach the user unpatched.
-    finalText = rescueForBest(finalText, { language: resolvedLanguage }).text;
-
-    // Final polish: climb toward the detector's own ceilings (see
-    // lib/maximize.ts). It only keeps an edit that raises a score and lowers
-    // neither, and it never drops a number, name, quote or link.
-    if (resolvedLanguage === 'en') {
-      const polished = maximize(finalText, { formal: isFormalStyle(style), rounds: 8 });
-      if (polished.score >= detectAI(finalText).score && polished.text.trim()) {
-        finalText = polished.text;
-      }
+    if (!isFinishedEngine) {
+      finalText = rescueForBest(finalText, { language: resolvedLanguage }).text;
     }
 
     const finalDetection = detectAI(finalText);

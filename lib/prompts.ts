@@ -158,7 +158,10 @@ CRITICAL RULES — Follow these EXACTLY:
 6. HUMAN FLOW:
    - Vary sentence openings — don't start every sentence or paragraph with "The" or "This".
    - Occasionally start a sentence with a conjunction (And, But, So) for natural flow.
-   - Use parenthetical asides sparingly for a human touch.
+   - Bracket aside: put one clause that the sentence ALREADY contains in round brackets,
+     for example "my checking account (which already had an ACH link)". About one per
+     300 words, two at most. Never write a new fact, opinion or filler inside the brackets,
+     and never add a whole sentence in brackets. A text under 60 words gets none.
 
 7. NO UNWANTED PRONOUNS / CONVERSATIONAL FILLER:
    - Do NOT add personal pronouns or conversational filler that are not in the original text: I, me, my, we, us, our, you, your, you'll, 'you know', folks.
@@ -197,39 +200,6 @@ CRITICAL STEALTH RULES (these override everything else):
 8. PRESERVE MEANING EXACTLY: Keep every fact, number, name, and idea. Never invent or drop information. Length is free.
 9. PUNCTUATION: Use about one comma per sentence (people average 0.9; above 1.4 is a machine tell). At most one dash in a short piece, and usually none — people average 0.4 per 1,000 words and machine text runs 3 to 20. No semicolon chains (people average under half a semicolon per 1,000 words). Parentheses once at most. No ellipsis unless the source has one. A question is fine where the source asks something. Do not decorate with exclamation marks.`,
 };
-
-// ==================== MEASURED AI PATTERNS (2024-2026 research) ====================
-
-/**
- * The patterns below are the ones that published studies and detector vendors
- * actually measured, not folklore. Each line carries its source in comments so a
- * later pass can check it. Injected into every language prompt.
- */
-import { STORY_DISCOURSE_RULES } from './story-scope';
-
-export const MEASURED_AI_PATTERNS = `
-MEASURED AI PATTERNS — remove every one of these:
-- FOCAL WORDS (21 words that rose 277%-6,697% in LLM-written abstracts, COLING 2025): delve, delved,
-  delving, showcasing, boasts, underscores, underscoring, comprehending, intricacies, surpassing,
-  intricate, garnered, showcases, emphasizing, realm, surpasses, groundbreaking, advancements, aligns.
-  Also measured as heavily overused in matched corpora (PNAS 2025): tapestry, camaraderie, palpable,
-  amidst, solace, fleeting, unravel, cacophony, ignite, vibrant, grapple, unspoken.
-- STOCK PHRASES (30 per 10,000 words in AI text, 3 in human text): "in today's fast-paced world",
-  "in the ever-evolving landscape", "navigate the tapestry of", "complex tapestry", "a testament to",
-  "play a significant role in shaping", "become a focal point", "blur the line between",
-  "fascinating and complex", "making it simple to", "can vary depending on the specific".
-- PRESENT-PARTICIPIAL TAILS are 5.3x more common in AI text: never end a sentence with
-  ", highlighting ...", ", underscoring ...", ", showcasing ...", ", demonstrating ...", ", reflecting ...".
-  Say what it shows in its own short sentence, or drop it.
-- NOMINALIZATIONS run 2.1x higher in AI text: write "implementing X", not "the implementation of X";
-  "using", not "the utilization of"; "developing", not "the development of".
-- SUBJECT "that" CLAUSES run 2.6x higher: prefer a plain subject and a real verb.
-- TRIADS ("X, Y, and Z") run 19 per 10,000 words in AI text against 5 in human text. Keep one if it is
-  true and useful; never stack them, and never end a paragraph on one for rhythm.
-- BULLET LISTS run 28 per 10,000 words in AI text against 3 in human text. In prose, use them rarely.
-- EM DASHES run 17 per 10,000 words in AI text against 2 in human text. One is a voice; two is a tell.
-- EVERY PARAGRAPH THE SAME SHAPE (claim, three supports, tidy close) is the strongest structural tell.
-  Let one paragraph run long and one stop in two sentences.`;
 
 // ==================== PURPOSE-SPECIFIC OVERLAYS ====================
 
@@ -292,10 +262,6 @@ export function getSystemPrompt(
   return `You are an elite text humanizer. Your task is to rewrite AI-generated text into a perfectly natural, human style.
 
 ${ANTI_DETECTION_CORE}
-
-${MEASURED_AI_PATTERNS}
-
-${STORY_DISCOURSE_RULES}
 
 ${STYLE_OVERLAYS[style]}
 ${style === 'academic' ? getQ1VocabularyInjection() : ''}
